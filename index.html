@@ -557,7 +557,7 @@
 // ================================================================
 // CONFIG
 // ================================================================
-const API = 'http://localhost:5002';
+const API = window.location.origin;
 let graphData = { nodes: [], links: [] };
 let simulation = null;
 let svgEl, gEl, zoomBehavior;

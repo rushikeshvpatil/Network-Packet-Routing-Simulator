@@ -18,7 +18,7 @@ app.use(express.static(__dirname));
 function executeCpp(args) {
     return new Promise((resolve, reject) => {
         const isWindows = process.platform === 'win32';
-        const binary = isWindows ? 'main.exe' : './network_main';
+        const binary = isWindows ? 'main.exe' : './MAIN/network_main';
         const command = `${binary} ${args}`;
 
 

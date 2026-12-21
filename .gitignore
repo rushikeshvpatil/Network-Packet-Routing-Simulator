@@ -1,9 +1,12 @@
 node_modules/
 network_main
-main.exe
+MAIN/network_main
+benchmark
+*.exe
 .DS_Store
 .env
 .env.*
+!.env.example
 logs
 *.log
 npm-debug.log*

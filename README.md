@@ -1,172 +1,93 @@
-# A Network Packet Routing Simulator
+# Network Packet Routing Simulator (NetRoute)
 
-A web-based visual application for network packet routing algorithms implemented in C++ with a Node.js backend and HTML/JavaScript frontend.
+A full-stack network routing and minimum spanning tree simulator pairing a modular **C++17 graph engine** with an **Express REST API** and interactive **D3.js** topology visualizer.
+
+**Live Demo:** [http://3.26.38.61:5002](http://3.26.38.61:5002)
+
+![NetRoute Demo](docs/demo.gif)
 
 ## Features
 
-- **Shortest Path Algorithm**: Find shortest path between two nodes using Dijkstra's algorithm
-- **Dijkstra All**: Calculate shortest paths from source to all nodes
-- **Prim's MST**: Compute Minimum Spanning Tree using Prim's algorithm
-- **Kruskal's MST**: Compute Minimum Spanning Tree using Kruskal's algorithm
-- **Interactive Graph Visualization**: Visualize network topology with D3.js
-- **Web Interface**: Modern dark-themed UI with three-panel layout
+- **Shortest Path (1-to-1 & 1-to-All):** Dijkstra's algorithm optimizing either latency (`ms`) or link cost (`USD`).
+- **Minimum Spanning Tree (Prim & Kruskal):** Compute latency- or cost-optimized spanning trees and compare Prim vs. Kruskal side by side.
+- **Interactive D3.js Topology UI:** Force-directed graph with path highlighting, MST highlighting, zoom/pan, node inspector, and edge label toggles.
+- **Live Topology Editing:** Add or delete routers and links at runtime with persistence back to `Data.json`.
+- **Dual Mode (REST + CLI):** Run the compiled C++ binary interactively via menu CLI or headless via REST API arguments.
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    UI["D3.js Web UI (index.html)"] -->|POST /shortest-path, /dijkstra-all, /mst/*, /save-data| API["Express Server (backend.js :5002)"]
+    API -->|exec child_process| CPP["C++17 Engine (MAIN/main.cpp)"]
+    CLI["Terminal Menu CLI"] --> CPP
+    CPP -->|Read / Persist| DATA[("Data.json")]
+    CPP --> SP["Dijkstra (shortest_path.cpp)"]
+    CPP --> MST["Prim & Kruskal + DSU (mst.cpp, utils.cpp)"]
 ```
-Frontend (HTML + JS + CSS)
-↓
-Node.js Backend (Express)
-↓
-C++ Executable (main.exe)
-```
 
-## Prerequisites
+## Key Design Decisions
 
-- C++ compiler (g++ or similar)
-- Node.js (>= 14.0.0)
-- npm
+- **Single C++ Engine for CLI & Web:** All graph algorithms (`Dijkstra`, `Prim`, `Kruskal`, `DSU`) remain in C++ (`MAIN/`) without duplicating routing logic in JavaScript.
+- **Sparse Dynamic Representation (`unordered_map`):** Adjacency lists and node labels use `unordered_map<long long, ...>` so arbitrary node IDs and runtime node/edge insertions/deletions work without rebuilding dense matrices.
+- **Dual Optimization Criteria:** Every edge stores both `latency_ms` and `cost_usd`, selected via a single `filter` parameter across all shortest-path and MST routines.
 
-## Setup Instructions
+## Verified Benchmarks (`MAIN/benchmark.cpp`)
 
-### 1. Compile the C++ Code
+Cross-verified directly against `dijkstraForAll`, `shortestPathForOne`, `Prim`, and `Kruskal` on connected synthetic topologies (`10K`–`100K` nodes, up to `200K` edges; MinGW `g++ 6.3.0`, Windows):
+
+| Nodes | Edges | Build | Dijkstra (1-to-All) | Shortest Path (1-to-1) | Prim MST | Kruskal MST | Prim == Kruskal |
+|---:|---:|---|---:|---:|---:|---:|:---:|
+| 10,000 | 20,000 | `-O2` | `10.52 ms` | `15.42 ms` | `17.00 ms` | `17.00 ms` | PASS (`569794`) |
+| 50,000 | 100,000 | `-O2` | `80.04 ms` | `111.46 ms` | `116.76 ms` | `107.07 ms` | PASS (`2895228`) |
+| 100,000 | 200,000 | `-O2` | `198.04 ms` | `243.31 ms` | `277.52 ms` | `235.77 ms` | PASS (`5762329`) |
+| 50,000 | 100,000 | `-O0` | `702.00 ms` | `637.01 ms` | `601.36 ms` | `664.94 ms` | PASS (`2895228`) |
+| 100,000 | 200,000 | `-O0` | `1011.79 ms` | `1179.53 ms` | `1296.55 ms` | `1419.85 ms` | PASS (`5762329`) |
+
+## Setup & Run Locally
+
+### Prerequisites
+
+- `g++` with C++17 support
+- Node.js (v18+ recommended) and `npm`
+
+### 1. Compile the C++ Engine
+
+Note: `-I. -IMAIN` is required so `MAIN/utils.h` resolves `json.hpp` at the repo root.
 
 ```bash
-# Compile main.cpp and all dependencies
-g++ -std=c++17 main.cpp shortest_path.cpp mst.cpp utils.cpp -o main.exe
+# Windows (produces main.exe expected by backend.js)
+g++ -std=c++17 -O2 -I. -IMAIN MAIN/main.cpp MAIN/shortest_path.cpp MAIN/mst.cpp MAIN/utils.cpp -o main.exe
+
+# Linux / macOS (produces ./MAIN/network_main expected by backend.js)
+g++ -std=c++17 -O2 -I. -IMAIN MAIN/main.cpp MAIN/shortest_path.cpp MAIN/mst.cpp MAIN/utils.cpp -o MAIN/network_main
 ```
 
-### 2. Install Node.js Dependencies
+### 2. Install & Start Server
 
 ```bash
 npm install
-```
-
-### 3. Start the Backend Server
-
-```bash
+cp .env.example .env   # Optional: defaults to PORT=5002
 npm start
 ```
 
-The server will start on `http://localhost:3000`
+Open `http://localhost:5002`.
 
-### 4. Access the Web Application
-
-Open your browser and navigate to `http://localhost:3000`
-
-## Usage
-
-### Web Interface
-
-1. **Load Graph Data**: Click "Load Graph Data" to visualize the network
-2. **Shortest Path**: Enter source and destination node IDs, select filter (latency/cost)
-3. **Dijkstra All**: Enter source node ID and filter
-4. **MST Algorithms**: Select filter and choose Prim's or Kruskal's algorithm
-
-### Command Line Interface (Original CLI)
-
-The CLI mode is preserved and can be used without arguments:
+### 3. Run Benchmarks
 
 ```bash
-./main.exe
-```
-
-### Command Line Arguments (for backend)
-
-```bash
-# Shortest path
-./main.exe shortest <from> <to> <filter>
-
-# Dijkstra all nodes
-./main.exe dijkstra_all <src> <filter>
-
-# Prim's MST
-./main.exe mst_prim <filter>
-
-# Kruskal's MST
-./main.exe mst_kruskal <filter>
-
-# Filter values:
-# 1 = latency (ms)
-# 2 = cost (USD)
+g++ -std=c++17 -O2 -I. -IMAIN MAIN/benchmark.cpp MAIN/shortest_path.cpp MAIN/mst.cpp MAIN/utils.cpp -o benchmark.exe
+./benchmark.exe
 ```
 
 ## API Endpoints
 
-- `POST /shortest-path` - Calculate shortest path between two nodes
-- `POST /dijkstra-all` - Calculate shortest paths from source to all nodes
-- `POST /mst/prim` - Compute MST using Prim's algorithm
-- `POST /mst/kruskal` - Compute MST using Kruskal's algorithm
-
-## File Structure
-
-```
-├── main.cpp              # Main C++ file with CLI and command-line support
-├── shortest_path.cpp     # Dijkstra's algorithm implementation
-├── mst.cpp               # Prim's and Kruskal's MST algorithms
-├── utils.cpp              # Utility functions
-├── Data.json             # Network graph data
-├── backend.js            # Node.js Express server
-├── package.json          # Node.js dependencies
-├── frontend/
-│   ├── index.html        # Main HTML page
-│   ├── style.css         # CSS styling
-│   └── script.js         # JavaScript functionality
-└── README.md             # This file
-```
-
-## Data Format
-
-The `Data.json` file should contain:
-
-```json
-{
-  "nodes": [
-    {"id": 0, "location": "Node Name"},
-    {"id": 1, "location": "Another Node"}
-  ],
-  "links": [
-    {"source": 0, "target": 1, "latency_ms": 10, "cost_usd": 5}
-  ]
-}
-```
-
-## Development
-
-### Running in Development Mode
-
-```bash
-npm run dev
-```
-
-This uses nodemon to automatically restart the server when files change.
-
-### Building the C++ Executable
-
-# Project Source Files
-FILES="main.cpp shortest_path.cpp mst.cpp utils.cpp"
-
-# [Development] Build with debug symbols
-g++ -std=c++17 -g $FILES -o main.exe
-
-# [Production] Build with speed optimizations
-g++ -std=c++17 -O3 $FILES -o main.exe
-
-## Important Notes
-
-- The CLI functionality is completely preserved
-- All algorithms remain in C++ - no logic was moved to JavaScript
-- The web interface provides the same functionality as the CLI
-- CORS is enabled for cross-origin requests
-- The graph visualization uses D3.js for interactive network display
-
-## Troubleshooting
-
-1. **Compilation errors**: Ensure all header files are present and C++17 is supported
-2. **Server not starting**: Check if port 3000 is available
-3. **API errors**: Ensure `main.exe` exists in the same directory as `backend.js`
-4. **Graph not loading**: Verify `Data.json` exists and is properly formatted
+- `POST /shortest-path` — `{ from, to, filter }`
+- `POST /dijkstra-all` — `{ src, filter }`
+- `POST /mst/prim` — `{ filter }`
+- `POST /mst/kruskal` — `{ filter }`
+- `POST /save-data` — `{ nodes, links }`
 
 ## License
 
-MIT License
+MIT
